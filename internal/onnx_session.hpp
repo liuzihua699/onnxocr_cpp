@@ -5,18 +5,26 @@
 #include <vector>
 #include <memory>
 #include <stdexcept>
+#include <mutex>
 
 namespace onnxocr {
 
+// Global singleton Ort::Env to avoid repeated expensive initialization
+inline Ort::Env& get_global_env() {
+    static Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "onnxocr");
+    return env;
+}
+
 class OnnxSession {
 public:
-    OnnxSession() : env_(ORT_LOGGING_LEVEL_WARNING, "onnxocr") {}
-    
+    OnnxSession() = default;
     ~OnnxSession() = default;
     
-    void init(const std::string& model_path, bool use_gpu = false, int gpu_id = 0) {
+    void init(const std::string& model_path, bool use_gpu, int gpu_id) {
         Ort::SessionOptions session_options;
-        session_options.SetIntraOpNumThreads(4);
+        // Use 0 to let ORT use all available cores
+        session_options.SetIntraOpNumThreads(0);
+        session_options.SetInterOpNumThreads(0);
         session_options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         
 #ifdef USE_CUDA
@@ -31,12 +39,17 @@ public:
 #endif
         
         try {
-            session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), session_options);
+            session_ = std::make_unique<Ort::Session>(
+                get_global_env(), model_path.c_str(), session_options);
         } catch (const Ort::Exception& e) {
             throw std::runtime_error("Failed to load ONNX model: " + std::string(e.what()));
         }
         
-        // 获取输入输出名称
+        // Cache memory info (thread-safe, immutable after creation)
+        memory_info_ = std::make_unique<Ort::MemoryInfo>(
+            Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault));
+        
+        // Retrieve input/output names
         Ort::AllocatorWithDefaultOptions allocator;
         
         size_t num_inputs = session_->GetInputCount();
@@ -60,10 +73,8 @@ public:
     
     std::vector<Ort::Value> run(const std::vector<float>& input_data, 
                                  const std::vector<int64_t>& input_shape) {
-        auto memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-        
         Ort::Value input_tensor = Ort::Value::CreateTensor<float>(
-            memory_info,
+            *memory_info_,
             const_cast<float*>(input_data.data()),
             input_data.size(),
             input_shape.data(),
@@ -78,36 +89,10 @@ public:
             output_names_ptr_.size()
         );
     }
-    
-    // 批量推理（多个输入tensor）
-    std::vector<Ort::Value> run_batch(const std::vector<std::vector<float>>& input_datas,
-                                       const std::vector<std::vector<int64_t>>& input_shapes) {
-        auto memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-        
-        std::vector<Ort::Value> input_tensors;
-        for (size_t i = 0; i < input_datas.size(); ++i) {
-            input_tensors.push_back(Ort::Value::CreateTensor<float>(
-                memory_info,
-                const_cast<float*>(input_datas[i].data()),
-                input_datas[i].size(),
-                input_shapes[i].data(),
-                input_shapes[i].size()
-            ));
-        }
-        
-        return session_->Run(
-            Ort::RunOptions{nullptr},
-            input_names_ptr_.data(),
-            input_tensors.data(),
-            input_tensors.size(),
-            output_names_ptr_.data(),
-            output_names_ptr_.size()
-        );
-    }
 
 private:
-    Ort::Env env_;
     std::unique_ptr<Ort::Session> session_;
+    std::unique_ptr<Ort::MemoryInfo> memory_info_;
     std::vector<std::string> input_names_;
     std::vector<std::string> output_names_;
     std::vector<const char*> input_names_ptr_;

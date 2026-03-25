@@ -78,6 +78,7 @@ target_link_libraries(onnxocr
         ${ONNXRUNTIME_LIBRARIES}
         clipper
 )
+target_link_options(onnxocr PRIVATE "-Wl,-Bsymbolic")
 
 set_target_properties(onnxocr PROPERTIES
         VERSION ${PROJECT_VERSION}

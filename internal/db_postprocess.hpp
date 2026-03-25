@@ -22,24 +22,13 @@ public:
     
     std::vector<Box> operator()(const float* pred, int height, int width,
                                  int src_h, int src_w) {
-        // 创建预测图
-        cv::Mat pred_mat(height, width, CV_32FC1);
-        for (int i = 0; i < height; ++i) {
-            float* row = pred_mat.ptr<float>(i);
-            for (int j = 0; j < width; ++j) {
-                row[j] = pred[i * width + j];
-            }
-        }
+        // Zero-copy wrap: pred data is contiguous from ONNX output
+        cv::Mat pred_mat(height, width, CV_32FC1, const_cast<float*>(pred));
         
-        // 二值化
-        cv::Mat bitmap(height, width, CV_8UC1);
-        for (int i = 0; i < height; ++i) {
-            uchar* dst_row = bitmap.ptr<uchar>(i);
-            const float* src_row = pred_mat.ptr<float>(i);
-            for (int j = 0; j < width; ++j) {
-                dst_row[j] = src_row[j] > thresh_ ? 255 : 0;
-            }
-        }
+        // Binarize using cv::threshold (SIMD-optimized internally)
+        cv::Mat bitmap;
+        cv::threshold(pred_mat, bitmap, thresh_, 255, cv::THRESH_BINARY);
+        bitmap.convertTo(bitmap, CV_8UC1);
         
         // 膨胀
         if (use_dilation_) {
