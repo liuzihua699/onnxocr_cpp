@@ -12,7 +12,7 @@ option(USE_SYSTEM_ONNXRUNTIME "Use system installed ONNX Runtime" OFF)
 
 # ==================== 依赖 ====================
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs highgui)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs)
 
 # ONNX Runtime
 if(USE_SYSTEM_ONNXRUNTIME)
@@ -58,11 +58,6 @@ include_directories(
         ${ONNXRUNTIME_INCLUDE_DIRS}
 )
 
-# ==================== Clipper ====================
-
-add_library(clipper STATIC third_party/clipper.cpp)
-set_target_properties(clipper PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
 # ==================== 动态库 libonnxocr.so ====================
 
 add_library(onnxocr SHARED onnxocr/onnxocr_api.cpp)
@@ -76,7 +71,6 @@ endif()
 target_link_libraries(onnxocr
         ${OpenCV_LIBS}
         ${ONNXRUNTIME_LIBRARIES}
-        clipper
 )
 target_link_options(onnxocr PRIVATE "-Wl,-Bsymbolic")
 
