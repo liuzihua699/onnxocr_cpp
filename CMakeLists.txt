@@ -8,7 +8,7 @@ set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3")
 
 # 编译选项
 option(USE_CUDA "Enable CUDA/GPU support" OFF)
-option(USE_SYSTEM_ONNXRUNTIME "Use system installed ONNX Runtime" OFF)
+option(USE_SYSTEM_ONNXRUNTIME "Use system installed ONNX Runtime" ON)
 
 # ==================== 依赖 ====================
 
@@ -112,6 +112,14 @@ add_executable(ocr_demo demo/main.cpp)
 target_link_libraries(ocr_demo onnxocr ${OpenCV_LIBS})
 
 set_target_properties(ocr_demo PROPERTIES
+        BUILD_RPATH "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/lib:${CMAKE_BINARY_DIR}"
+        INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib"
+)
+
+add_executable(benchmark demo/benchmark.cpp)
+target_link_libraries(benchmark onnxocr ${OpenCV_LIBS})
+
+set_target_properties(benchmark PROPERTIES
         BUILD_RPATH "${CMAKE_SOURCE_DIR}/third_party/onnxruntime/lib:${CMAKE_BINARY_DIR}"
         INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib"
 )
